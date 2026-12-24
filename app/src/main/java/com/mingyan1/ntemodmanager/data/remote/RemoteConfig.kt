@@ -23,7 +23,7 @@ object RemoteConfig {
     /** 仓库里读不到配置时用这个。 */
     const val DEFAULT_QQ_GROUP = "853789595"
 
-    private const val REPO = "mingyan1/NTE-mod-Androidmanager"
+    private const val REPO = "dox9999/NTE-mod-Androidmanager"
 
     /** 依次尝试，任意一个成功即可；githubusercontent 在国内可能连不上。 */
     private val SOURCES = listOf(

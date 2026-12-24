@@ -3,7 +3,7 @@ package com.mingyan1.ntemodmanager.ui.util
 import com.mingyan1.ntemodmanager.templateApp
 import okhttp3.Request
 
-private const val REPO = "mingyan1/NTE-mod-Androidmanager"
+private const val REPO = "dox9999/NTE-mod-Androidmanager"
 private const val API_URL = "https://api.github.com/repos/$REPO/releases/latest"
 private const val ATOM_URL = "https://github.com/$REPO/releases.atom"
 

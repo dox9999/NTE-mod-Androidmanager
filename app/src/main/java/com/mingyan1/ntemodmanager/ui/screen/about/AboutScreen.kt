@@ -67,7 +67,7 @@ fun AboutScreen() {
     }
 }
 
-private const val SOURCE_URL = "https://github.com/mingyan1/NTE-mod-Androidmanager"
+private const val SOURCE_URL = "https://github.com/dox9999/NTE-mod-Androidmanager"
 
 /** 打开指定 QQ 群的加群卡片。 */
 private fun qqGroupUrl(group: String): String =

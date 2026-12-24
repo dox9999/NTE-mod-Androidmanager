@@ -16,7 +16,7 @@ import subprocess
 import sys
 import urllib.request
 
-REPO = "mingyan1/NTE-mod-Androidmanager"
+REPO = "dox9999/NTE-mod-Androidmanager"
 TOKEN_PATH = "/root/.config/gh_token"
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 

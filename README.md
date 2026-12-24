@@ -36,7 +36,7 @@ NTE / 异环（com.hottagames.yh.laohu）的模组管理工具，需要 Root 或
 修改内容见提交历史；如需分发本项目的衍生版本，请同样以 GPLv3 提供源码。
 
 发布版本对应的源码地址：
-<https://github.com/mingyan1/NTE-mod-Androidmanager>
+<https://github.com/dox9999/NTE-mod-Androidmanager>
 
 ## 免责声明
 
