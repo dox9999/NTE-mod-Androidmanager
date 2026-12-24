@@ -40,7 +40,7 @@ fun AboutScreen() {
                 url = SOURCE_URL,
             ),
             LinkInfo(
-                fullText = stringResource(R.string.about_qq_group, qqGroup),
+                fullText = stringResource(R.string.about_qq_group),
                 url = qqGroupUrl(qqGroup),
             ),
         ),

@@ -118,7 +118,7 @@
     <string name="service_title">服务</string>
     <string name="modules_refresh_done">刷新成功</string>
     <string name="about_source_link_text">在 GitHub 上查看源码</string>
-    <string name="about_qq_group">加入 QQ 群 %1$s</string>
+    <string name="about_qq_group">加入 QQ 群</string>
     <string name="qq_not_installed">没有找到 QQ，请先安装</string>
     <string name="mod_confirm_disable_title">停用这个模组？</string>
     <string name="mod_confirm_disable_body">停用后，「%1$s」会打包移到「NTE mod」目录，游戏里不再生效。</string>
