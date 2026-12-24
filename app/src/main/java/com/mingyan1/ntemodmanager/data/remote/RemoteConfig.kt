@@ -67,10 +67,16 @@ object RemoteConfig {
     }
 
     private fun fetchQqGroup(url: String): String? {
+        // GitHub 的 contents 接口要 raw 媒体类型才直接返回文件内容
+        val accept = if (url.startsWith("https://api.github.com/")) {
+            "application/vnd.github.raw"
+        } else {
+            "application/json"
+        }
         val request = Request.Builder()
             .url(url)
             .cacheControl(CacheControl.FORCE_NETWORK)
-            .header("Accept", "application/json")
+            .header("Accept", accept)
             .build()
         client.newCall(request).execute().use { response ->
             if (!response.isSuccessful) return null
