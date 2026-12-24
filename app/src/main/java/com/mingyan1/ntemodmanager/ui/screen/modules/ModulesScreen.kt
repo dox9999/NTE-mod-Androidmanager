@@ -95,6 +95,13 @@ private data class ModDialogState(
     val noteOnly: Boolean,
 )
 
+/** 删除 / 停用前的二次确认。[delete] 为 false 时表示停用。 */
+private data class ModConfirmState(
+    val name: String,
+    val enabled: Boolean,
+    val delete: Boolean,
+)
+
 @Composable
 fun ModulesPager(
     navigator: Navigator,
@@ -107,6 +114,8 @@ fun ModulesPager(
     // 0 = 已启用，1 = 未启用
     var category by rememberSaveable { mutableIntStateOf(0) }
     var dialog by remember { mutableStateOf<ModDialogState?>(null) }
+    // 删除、停用前的二次确认；为空表示没有确认框
+    var pendingConfirm by remember { mutableStateOf<ModConfirmState?>(null) }
 
     LifecycleResumeEffect(viewModel) {
         viewModel.refresh()
@@ -176,12 +185,32 @@ fun ModulesPager(
                 viewModel.setNote(current.name, note)
             },
             onToggle = {
-                dialog = null
-                if (current.enabled) viewModel.disableMod(current.name) else viewModel.enableMod(current.name)
+                if (current.enabled) {
+                    // 停用前二次确认；启用不需要
+                    pendingConfirm = ModConfirmState(current.name, enabled = true, delete = false)
+                } else {
+                    dialog = null
+                    viewModel.enableMod(current.name)
+                }
             },
             onDelete = {
+                pendingConfirm = ModConfirmState(current.name, current.enabled, delete = true)
+            },
+        )
+    }
+
+    pendingConfirm?.let { confirm ->
+        ModConfirmDialog(
+            state = confirm,
+            onDismiss = { pendingConfirm = null },
+            onConfirm = {
+                pendingConfirm = null
                 dialog = null
-                viewModel.deleteMod(current.name, current.enabled)
+                if (confirm.delete) {
+                    viewModel.deleteMod(confirm.name, confirm.enabled)
+                } else {
+                    viewModel.disableMod(confirm.name)
+                }
             },
         )
     }
@@ -599,5 +628,70 @@ private fun DialogButton(
         contentAlignment = Alignment.Center,
     ) {
         Text(text = text, color = contentColor, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+    }
+}
+
+@Composable
+private fun ModConfirmDialog(
+    state: ModConfirmState,
+    onDismiss: () -> Unit,
+    onConfirm: () -> Unit,
+) {
+    val dark = isInDarkTheme()
+    val surface = if (dark) Color(0xFF1E1E22) else Color.White
+    val onSurface = if (dark) Color(0xFFEDEDF0) else Color(0xFF1B1B1B)
+    val hint = if (dark) Color(0xFF9A9AA2) else Color(0xFF6B6B70)
+    val danger = if (dark) Color(0xFFFF9C93) else Color(0xFFD93025)
+    val accent = if (dark) Color(0xFF9FB4FF) else Color(0xFF5B5BD6)
+
+    Dialog(onDismissRequest = onDismiss) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(surface, RoundedCornerShape(24.dp))
+                .padding(20.dp),
+        ) {
+            Text(
+                text = stringResource(
+                    if (state.delete) R.string.mod_confirm_delete_title
+                    else R.string.mod_confirm_disable_title
+                ),
+                color = onSurface,
+                fontSize = 19.sp,
+                fontWeight = FontWeight.SemiBold,
+            )
+            Text(
+                text = stringResource(
+                    if (state.delete) R.string.mod_confirm_delete_body
+                    else R.string.mod_confirm_disable_body,
+                    state.name,
+                ),
+                modifier = Modifier.padding(top = 10.dp),
+                color = hint,
+                fontSize = 14.sp,
+            )
+
+            Spacer(Modifier.height(20.dp))
+            DialogButton(
+                text = stringResource(
+                    if (state.delete) R.string.mod_confirm_delete
+                    else R.string.mod_confirm_disable
+                ),
+                background = if (state.delete) {
+                    danger.copy(alpha = if (dark) 0.25f else 1f)
+                } else {
+                    accent
+                },
+                contentColor = if (state.delete && !dark) Color.White else if (state.delete) danger else Color.White,
+                onClick = onConfirm,
+            )
+            Spacer(Modifier.height(10.dp))
+            DialogButton(
+                text = stringResource(R.string.mod_cancel),
+                background = Color.Transparent,
+                contentColor = hint,
+                onClick = onDismiss,
+            )
+        }
     }
 }
