@@ -1,0 +1,111 @@
+package com.dox.ntemodmanager.shell
+
+import android.content.Context
+import android.net.Uri
+import android.provider.OpenableColumns
+import com.dox.ntemodmanager.templateApp
+import java.io.File
+import java.io.InputStream
+import java.util.zip.ZipException
+
+/** 同一份私有 SharedPreferences 保存全部记录，不在游戏目录创建映射文件。 */
+private object PrivateGroups : GroupStore {
+    private val prefs by lazy { templateApp.getSharedPreferences("mod_groups", Context.MODE_PRIVATE) }
+
+    override fun load(): Groups = buildMap {
+        for ((key, value) in prefs.all) {
+            if (value !is Set<*> || !(key.startsWith("on:") || key.startsWith("off:"))) continue
+            val name = key.substringAfter(':')
+            if (!validLeaf(name)) continue
+            put(ModGroup(name, key.startsWith("on:")), value.filterIsInstance<String>().toSet())
+        }
+    }
+
+    // 在 IO 线程同步提交：写入失败时上层还可以恢复原文件。
+    override fun save(groups: Groups): Boolean {
+        val editor = prefs.edit().clear()
+        for ((group, members) in groups) {
+            val prefix = if (group.enabled) "on:" else "off:"
+            editor.putStringSet(prefix + group.name, members)
+        }
+        return editor.commit()
+    }
+}
+
+private object GameFiles : ActiveFiles {
+    private const val DIR = ModRepository.MODS_DIR
+    private fun path(file: String): String {
+        require(validLeaf(file))
+        return "$DIR/$file"
+    }
+
+    override fun sizes(): Map<String, Long> {
+        val command = """
+            mkdir -p ${shellQuote(DIR)} && cd ${shellQuote(DIR)} || exit 1
+            for f in * .[!.]* ..?*; do
+                [ -f "${'$'}f" ] && [ ! -L "${'$'}f" ] || continue
+                stat -c '%s %n' "./${'$'}f" || exit 1
+            done
+            exit 0
+        """.trimIndent()
+        val result = ShellExecutor.exec(command)
+        check(result.ok) { "Cannot list game files" }
+        return buildMap {
+            result.output.lineSequence().forEach { line ->
+                val size = line.substringBefore(' ').toLongOrNull() ?: return@forEach
+                val name = line.substringAfter(" ./", "")
+                if (validLeaf(name)) put(name, size)
+            }
+        }
+    }
+
+    override fun read(file: String) = ShellExecutor.openRead(path(file))
+    override fun write(file: String, input: InputStream) = ShellExecutor.writeFile(path(file), input)
+    override fun move(from: String, to: String): Boolean {
+        val dest = shellQuote(path(to))
+        return ShellExecutor.exec("[ ! -e $dest ] && [ ! -L $dest ] && mv ${shellQuote(path(from))} $dest").ok
+    }
+    override fun remove(file: String) = ShellExecutor.exec("rm -f ${shellQuote(path(file))}").ok
+}
+
+object ModRepository {
+    const val MODS_DIR =
+        "/storage/emulated/0/Android/data/com.hottagames.yh.laohu/files/HT/Content/PatchPaks/~mods"
+    const val DISABLED_DIR = "/storage/emulated/0/NTE mod"
+    private val library = ModLibrary(GameFiles, File(DISABLED_DIR), PrivateGroups)
+
+    fun listEnabled() = runCatching { library.listEnabled() }.getOrDefault(emptyList())
+    fun listDisabled() = runCatching { library.listDisabled() }.getOrDefault(emptyList())
+    fun listEnabledInfo() = runCatching { library.listEnabledInfo() }.getOrDefault(emptyList())
+    fun listDisabledInfo() = runCatching { library.listDisabledInfo() }.getOrDefault(emptyList())
+    fun disable(name: String) = runCatching { library.disable(name) }.getOrDefault(false)
+    fun enable(name: String) = runCatching { library.enable(name) }.getOrDefault(false)
+    fun delete(name: String, enabled: Boolean) = runCatching { library.delete(name, enabled) }.getOrDefault(false)
+    fun batch(names: List<String>, enabled: Boolean, delete: Boolean, progress: (Int) -> Unit) =
+        library.batch(names, enabled, delete, progress)
+
+    data class ImportResult(val name: String? = null, val failed: Boolean = false, val broken: Boolean = false)
+
+    private fun displayName(uri: Uri): String? {
+        val column = OpenableColumns.DISPLAY_NAME
+        val display = runCatching {
+            templateApp.contentResolver.query(uri, arrayOf(column), null, null, null)?.use { cursor ->
+                if (cursor.moveToFirst()) cursor.getString(cursor.getColumnIndexOrThrow(column)) else null
+            }
+        }.getOrNull()
+        return archiveName(display) ?: archiveName(uri.lastPathSegment?.takeIf { it.endsWith(".zip", true) })
+    }
+
+    fun importZip(uri: Uri): ImportResult = runCatching {
+        val name = displayName(uri)
+        val cache = File.createTempFile("mod_import_", ".zip", templateApp.cacheDir)
+        try {
+            requireNotNull(templateApp.contentResolver.openInputStream(uri)).use { input ->
+                cache.outputStream().use { output -> input.copyTo(output) }
+            }
+            ImportResult(name = library.install(cache, name))
+        } finally {
+            cache.delete()
+        }
+    }.getOrElse { ImportResult(failed = true, broken = it is ZipException) }
+}

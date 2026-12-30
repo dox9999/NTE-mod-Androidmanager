@@ -26,7 +26,7 @@ apksign {
 }
 
 android {
-    namespace = "com.mingyan1.ntemodmanager"
+    namespace = "com.dox.ntemodmanager"
     val isPrBuild = project.findProperty("IS_PR_BUILD")?.toString()?.toBoolean() ?: false
 
     buildTypes {
@@ -68,7 +68,7 @@ android {
     buildToolsVersion = androidBuildToolsVersion
 
     defaultConfig {
-        applicationId = "com.mingyan1.ntemodmanager"
+        applicationId = "com.dox.ntemodmanager"
         minSdk = androidMinSdkVersion
         targetSdk = androidTargetSdkVersion
         versionCode = managerVersionCode
