@@ -127,7 +127,21 @@ internal class ModLibrary(
                     }
                 }
             } catch (_: Exception) { false }
-            if (!ok) failed.add(name)
+            if (!ok) {
+                // 再核对一次真实状态：操作已生效但清理阶段抛异常时，不能误报失败。
+                val done = runCatching {
+                    when {
+                        delete && enabled -> name !in activeGroups(files.sizes(), store.load())
+                        delete -> archive(name) == null
+                        enabled -> name !in activeGroups(files.sizes(), store.load()) && archive(name) != null
+                        else -> {
+                            val active = activeGroups(files.sizes(), store.load())
+                            active.keys.any { it == name || it.startsWith("$name (") } && archive(name) == null
+                        }
+                    }
+                }.getOrDefault(false)
+                if (!done) failed.add(name)
+            }
         }
         return failed
     }
@@ -179,7 +193,11 @@ internal class ModLibrary(
 
     @Synchronized fun enable(name: String): Boolean {
         val source = archive(name) ?: return false
-        return install(source, name, enabling = true) != null && !source.exists()
+        val installed = runCatching { install(source, name, enabling = true) != null }.getOrDefault(false)
+        if (installed) return true
+        // 兜底核对真实结果：已提交启用且旧压缩包已移除时，不能把已生效的操作报成失败。
+        val active = runCatching { activeGroups(files.sizes(), store.load()) }.getOrNull() ?: return false
+        return active.keys.any { it == name || it.startsWith("$name (") } && archive(name) == null
     }
 
     /**
@@ -236,12 +254,40 @@ internal class ModLibrary(
         return result
     }
 
-    /** 一个 ZIP 只返回一个名称。空包返回 null；写入失败不能报告为导入成功。 */
-    @Synchronized fun install(source: File, preferred: String?, enabling: Boolean = false): String? =
-        ZipFile(source).use { zip ->
-            val entries = entries(zip)
-            if (entries.isEmpty()) return null
-            val members = entries.keys.toSet()
+    /**
+     * 一个 ZIP 只返回一个名称。空包返回 null；写入失败不能报告为导入成功。
+     *
+     * 顺序必须是：先读完并关闭源 zip，再把暂存文件切到游戏目录，最后删除源压缩包。
+     * 不能在 ZipFile 还没关闭时就删除源压缩包——在 Android 存储（FUSE）上这会
+     * 导致提交完成后抛出异常，出现「文件已启用成功，却提示操作失败」。
+     */
+    @Synchronized fun install(source: File, preferred: String?, enabling: Boolean = false): String? {
+        val staged = linkedMapOf<String, String>()
+        val parsedEntries: Map<String, ZipEntry> = try {
+            ZipFile(source).use { zip ->
+                val found = entries(zip)
+                if (found.isNotEmpty()) {
+                    for ((file, entry) in found) {
+                        val temp = tempName()
+                        staged[file] = temp
+                        CheckedInputStream(zip.getInputStream(entry), CRC32()).use { input ->
+                            if (!files.write(temp, input) || input.checksum.value != entry.crc) {
+                                throw IOException("Incomplete mod write")
+                            }
+                        }
+                    }
+                }
+                found
+            }
+        } catch (t: Throwable) {
+            staged.values.forEach { runCatching { files.remove(it) } }
+            throw t
+        }
+        if (parsedEntries.isEmpty()) return null
+
+        var committed = false
+        try {
+            val members = parsedEntries.keys.toSet()
             val saved = store.load()
             val sizes = files.sizes()
             val current = activeGroups(sizes, saved)
@@ -285,34 +331,26 @@ internal class ModLibrary(
             next[group] = members
             for (old in superseded) next.remove(ModGroup(old.nameWithoutExtension, false))
 
-            // 写到同一目录的独立临时文件，校验完成后再替换，原文件名保持不变。
-            val staged = linkedMapOf<String, String>()
-            try {
-                for ((file, entry) in entries) {
-                    val temp = tempName()
-                    staged[file] = temp
-                    CheckedInputStream(zip.getInputStream(entry), CRC32()).use { input ->
-                        if (!files.write(temp, input) || input.checksum.value != entry.crc) {
-                            throw IOException("Incomplete mod write")
-                        }
-                    }
-                }
-                val previous = members.intersect(sizes.keys) + obsolete
-                if (!replace(staged, previous, next, saved)) throw IOException("Cannot commit mod")
-                staged.clear()
-            } finally {
-                staged.values.forEach { files.remove(it) }
-            }
-            val retained = superseded.filterNot { it.delete() }
+            // 写到同一目录的独立临时文件，关闭压缩包后一次性替换，原文件名保持不变。
+            val previous = members.intersect(sizes.keys) + obsolete
+            if (!replace(staged, previous, next, saved)) throw IOException("Cannot commit mod")
+            committed = true
+            staged.clear()
+
+            // 提交后清理旧压缩包：任何清理异常都不能把已生效的结果报成失败。
+            val retained = superseded.filter { old -> !runCatching { old.delete() }.getOrDefault(false) }
             if (retained.isNotEmpty()) {
                 for (old in retained) {
                     val key = ModGroup(old.nameWithoutExtension, false)
                     saved[key]?.let { next[key] = it }
                 }
-                store.save(next)
+                runCatching { store.save(next) }
             }
-            name
+            return name
+        } finally {
+            if (!committed) staged.values.forEach { runCatching { files.remove(it) } }
         }
+    }
 
     private fun tempName() = ".nte-${UUID.randomUUID()}.tmp"
 
