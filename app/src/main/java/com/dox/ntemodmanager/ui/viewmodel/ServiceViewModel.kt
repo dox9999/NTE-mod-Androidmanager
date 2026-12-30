@@ -139,11 +139,12 @@ class ServiceViewModel : ViewModel() {
         return false
     }
 
-    fun disableMod(name: String) = mutate { ModRepository.disable(name) }
+    fun disableMod(name: String) = mutate({ ModRepository.disable(name) }, "已停用「$name」")
 
-    fun enableMod(name: String) = mutate { ModRepository.enable(name) }
+    fun enableMod(name: String) = mutate({ ModRepository.enable(name) }, "已启用「$name」")
 
-    fun deleteMod(name: String, enabled: Boolean) = mutate { ModRepository.delete(name, enabled) }
+    fun deleteMod(name: String, enabled: Boolean) =
+        mutate({ ModRepository.delete(name, enabled) }, "已删除「$name」")
 
     fun batch(names: List<String>, enabled: Boolean, delete: Boolean, onDone: (Set<String>) -> Unit) {
         if (names.isEmpty() || _uiState.value.busy) return
@@ -194,14 +195,17 @@ class ServiceViewModel : ViewModel() {
         }
     }
 
-    private fun mutate(block: () -> Boolean) {
+    private fun mutate(block: () -> Boolean, successMessage: String) {
         if (_uiState.value.busy) return
         refreshJob?.cancel()
         viewModelScope.launch {
             _uiState.value = _uiState.value.copy(busy = true)
             val success = withContext(Dispatchers.IO) { block() }
             publish(withContext(Dispatchers.IO) { readState() })
-            if (!success) AppToast.show(templateApp.getString(R.string.mod_action_failed))
+            AppToast.show(
+                if (success) successMessage
+                else templateApp.getString(R.string.mod_action_failed)
+            )
         }
     }
 
