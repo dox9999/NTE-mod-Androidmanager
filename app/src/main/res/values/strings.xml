@@ -80,6 +80,7 @@
     <string name='nav_rail_expand'>展开导航栏</string>
     <string name='nav_rail_collapse'>收起导航栏</string>
     <string name="modules">模组</string>
+    <string name="cloud_download">下载</string>
     <string name="modules_empty">暂无模块</string>
     <string name="modules_empty_summary">安装模块后会显示在这里</string>
     <string name="service_not_started">服务未启动</string>

@@ -182,6 +182,45 @@ internal class ModLibrary(
         return install(source, name, enabling = true) != null && !source.exists()
     }
 
+    /**
+     * 把已下载校验过的压缩包保存到停用目录作为未启用模组，不写入游戏目录。
+     * 命名同时避开现有压缩包和已启用分组，防止之后「停用已启用同名模组」时因压缩包重名失败。
+     */
+    @Synchronized fun storeArchive(source: File, preferred: String?): String? {
+        if (!source.isFile) return null
+        val members = runCatching { ZipFile(source).use { entries(it).keys.toSet() } }.getOrNull()
+            ?: return null
+        if (members.isEmpty()) return null
+        val saved = store.load()
+        val activeNames = activeGroups(files.sizes(), saved).keys
+        val archiveNames = archives().mapTo(mutableSetOf()) { it.nameWithoutExtension }
+        val base = preferred?.takeIf { validLeaf(it) } ?: members.first().substringBeforeLast('.')
+        var name = base
+        var n = 1
+        while (name in archiveNames || name in activeNames || !validLeaf("$name.zip")) {
+            name = "$base (${++n})"
+        }
+        if (!disabled.isDirectory && !disabled.mkdirs()) return null
+        val target = File(disabled, "$name.zip")
+        val temp = File.createTempFile("nte-store-", ".tmp", disabled)
+        try {
+            source.inputStream().use { input ->
+                temp.outputStream().buffered().use { output -> input.copyTo(output) }
+            }
+            if (temp.length() != source.length() || target.exists()) return null
+            if (!temp.renameTo(target)) return null
+            val next = saved + (ModGroup(name, false) to members)
+            if (!store.save(next)) {
+                target.delete()
+                store.save(saved)
+                return null
+            }
+            return name
+        } finally {
+            temp.delete()
+        }
+    }
+
     private fun entries(zip: ZipFile): Map<String, ZipEntry> {
         val result = linkedMapOf<String, ZipEntry>()
         val names = mutableSetOf<String>()

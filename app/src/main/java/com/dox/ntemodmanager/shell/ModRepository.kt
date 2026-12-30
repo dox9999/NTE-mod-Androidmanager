@@ -108,4 +108,13 @@ object ModRepository {
             cache.delete()
         }
     }.getOrElse { ImportResult(failed = true, broken = it is ZipException) }
+
+    /** 云端下载完成并已校验过的本地 zip：直接安装到游戏目录并启用，名称取云端显示名。 */
+    fun installDownloadedZip(file: File, name: String?): ImportResult = runCatching {
+        ImportResult(name = library.install(file, archiveName(name) ?: file.nameWithoutExtension))
+    }.getOrElse { ImportResult(failed = true, broken = it is ZipException) }
+
+    /** 云端下载完成并已校验过的本地 zip：只保存到未启用目录，不自动启用。 */
+    fun storeDownloadedZip(file: File, name: String?): String? =
+        runCatching { library.storeArchive(file, archiveName(name)) }.getOrNull()
 }

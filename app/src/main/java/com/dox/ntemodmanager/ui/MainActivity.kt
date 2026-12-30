@@ -58,6 +58,7 @@ import com.dox.ntemodmanager.ui.navigation3.rememberNavigator
 import com.dox.ntemodmanager.ui.screen.about.AboutScreen
 import com.dox.ntemodmanager.ui.screen.colorpalette.ColorPaletteScreen
 import com.dox.ntemodmanager.ui.screen.home.HomePager
+import com.dox.ntemodmanager.ui.screen.cloud.CloudPager
 import com.dox.ntemodmanager.ui.screen.modules.ModulesPager
 import com.dox.ntemodmanager.ui.screen.modules.PendingNoteDialog
 import com.dox.ntemodmanager.ui.screen.permission.PermissionScreen
@@ -328,7 +329,8 @@ fun MainScreen(
                     when (page) {
                         0 -> if (isCurrentPage || contentReady) HomePager(navController, bottomInnerPadding, isCurrentPage)
                         1 -> if (isCurrentPage || contentReady) ModulesPager(navController, bottomInnerPadding, isCurrentPage)
-                        2 -> if (isCurrentPage || contentReady) SettingPager(navController, bottomInnerPadding)
+                        2 -> if (isCurrentPage || contentReady) CloudPager(navController, bottomInnerPadding, isCurrentPage)
+                        3 -> if (isCurrentPage || contentReady) SettingPager(navController, bottomInnerPadding)
                     }
                 }
             }
