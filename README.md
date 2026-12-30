@@ -5,19 +5,17 @@ NTE / 异环（com.hottagames.yh.laohu）的模组管理工具，需要 Root 或
 ## 功能
 
 - **已启用 / 未启用** 两个分类，分别读取游戏 `~mods` 目录和 `/storage/emulated/0/NTE mod/`
-- 自动把同名的 `.pak` / `.ucas` / `.utoc` 合成一条记录，显示合计大小
-- 停用：把三个文件打包成 `<名字>.zip` 移到 `NTE mod`；启用：解压回游戏目录
-- 清除：删除该模组的全部文件
-- 备注：给模组起自己的名字，列表里显示备注 + 原名
-- 导入：选择 zip，递归查找其中的 pak/ucas/utoc 并写入游戏模组目录
 - 支持 Root 与 Shizuku 两种提权方式，设置页可查看存储、通知权限
-
+- 导入：选择模组文件，并导入游戏模组目录
+- 停用：把模组 `<名字>.zip` 移到 `NTE mod`；
+- 启用：解压回游戏模组目录
+- 清除：删除该模组的全部文件
 ## 目录约定
 
 | 用途 | 路径 |
 | --- | --- |
-| 已启用 | `/storage/emulated/0/Android/data/com.hottagames.yh.laohu/files/HT/Content/PatchPaks/~mods/` |
-| 未启用 | `/storage/emulated/0/NTE mod/` |
+| 模组目录 | `/storage/emulated/0/Android/data/com.hottagames.yh.laohu/files/HT/Content/PatchPaks/~mods/` |
+| 停用目录 | `/storage/emulated/0/NTE mod/` |
 
 ## 构建
 
