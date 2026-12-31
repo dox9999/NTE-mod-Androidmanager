@@ -14,8 +14,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import com.dox.ntemodmanager.shell.ModRepository
 import com.dox.ntemodmanager.shell.ModListing
+import com.dox.ntemodmanager.shell.ModNotes
 import com.dox.ntemodmanager.shell.ShellExecutor
-import android.content.Context
 import com.dox.ntemodmanager.R
 import com.dox.ntemodmanager.ui.util.AppToast
 import com.dox.ntemodmanager.templateApp
@@ -185,7 +185,7 @@ class ServiceViewModel : ViewModel() {
             _uiState.value = _uiState.value.copy(busy = true)
             val result = withContext(Dispatchers.IO) { ModRepository.importZip(uri) }
             result.name?.let { name ->
-                if (!notes.contains(name)) notes.edit().putString(name, name).apply()
+                if (!ModNotes.contains(name)) ModNotes.set(name, name)
             }
             publish(withContext(Dispatchers.IO) { readState() })
             // 这里只同步状态，不通知模组页刷新：
@@ -210,15 +210,11 @@ class ServiceViewModel : ViewModel() {
     }
 
     fun setNote(name: String, note: String) {
-        notes.edit().putString(name, note).apply()
+        ModNotes.set(name, note)
         refresh()
     }
 
-    fun noteOf(name: String): String = notes.getString(name, "").orEmpty()
-
-    private val notes by lazy {
-        templateApp.getSharedPreferences("mod_notes", Context.MODE_PRIVATE)
-    }
+    fun noteOf(name: String): String = ModNotes.noteOf(name)
 
     /** 有备注的排在前面，其余按名字排。 */
     private fun entries(list: List<ModListing>): List<ModEntry> =

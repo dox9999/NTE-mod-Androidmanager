@@ -7,28 +7,64 @@ import com.dox.ntemodmanager.templateApp
 import java.io.File
 import java.io.InputStream
 import java.util.zip.ZipException
+import org.json.JSONArray
+import org.json.JSONObject
 
-/** 同一份私有 SharedPreferences 保存全部记录，不在游戏目录创建映射文件。 */
-private object PrivateGroups : GroupStore {
-    private val prefs by lazy { templateApp.getSharedPreferences("mod_groups", Context.MODE_PRIVATE) }
+/** 分组映射保存在 NTE mod/mod_groups.json，首次从旧的私有记录迁移。 */
+private object FileGroups : GroupStore {
+    private val legacy by lazy { templateApp.getSharedPreferences("mod_groups", Context.MODE_PRIVATE) }
 
-    override fun load(): Groups = buildMap {
-        for ((key, value) in prefs.all) {
+    override fun load(): Groups {
+        ModMetaFiles.read(GROUPS_FILE_NAME)?.let { return parseGroups(it) }
+        val old = loadLegacy()
+        if (old.isNotEmpty() && save(old)) {
+            legacy.edit().clear().commit()
+        }
+        return old
+    }
+
+    // 在 IO 线程同步提交：写入失败时上层还可以恢复原文件。
+    override fun save(groups: Groups): Boolean {
+        val array = JSONArray()
+        groups.entries
+            .sortedWith(compareBy({ it.key.name }, { it.key.enabled }))
+            .forEach { (group, members) ->
+                array.put(
+                    JSONObject()
+                        .put("name", group.name)
+                        .put("enabled", group.enabled)
+                        .put("members", JSONArray(members.sorted()))
+                )
+            }
+        return ModMetaFiles.write(GROUPS_FILE_NAME, JSONObject().put("groups", array).toString())
+    }
+
+    private fun parseGroups(text: String): Groups = runCatching {
+        val array = JSONObject(text).optJSONArray("groups") ?: JSONArray()
+        buildMap {
+            for (i in 0 until array.length()) {
+                val item = array.optJSONObject(i) ?: continue
+                val name = item.optString("name")
+                if (!validLeaf(name)) continue
+                val raw = item.optJSONArray("members") ?: continue
+                val members = buildSet {
+                    for (j in 0 until raw.length()) {
+                        val member = raw.optString(j)
+                        if (validLeaf(member)) add(member)
+                    }
+                }
+                put(ModGroup(name, item.optBoolean("enabled", false)), members)
+            }
+        }
+    }.getOrDefault(emptyMap())
+
+    private fun loadLegacy(): Groups = buildMap {
+        for ((key, value) in legacy.all) {
             if (value !is Set<*> || !(key.startsWith("on:") || key.startsWith("off:"))) continue
             val name = key.substringAfter(':')
             if (!validLeaf(name)) continue
             put(ModGroup(name, key.startsWith("on:")), value.filterIsInstance<String>().toSet())
         }
-    }
-
-    // 在 IO 线程同步提交：写入失败时上层还可以恢复原文件。
-    override fun save(groups: Groups): Boolean {
-        val editor = prefs.edit().clear()
-        for ((group, members) in groups) {
-            val prefix = if (group.enabled) "on:" else "off:"
-            editor.putStringSet(prefix + group.name, members)
-        }
-        return editor.commit()
     }
 }
 
@@ -72,7 +108,7 @@ object ModRepository {
     const val MODS_DIR =
         "/storage/emulated/0/Android/data/com.hottagames.yh.laohu/files/HT/Content/PatchPaks/~mods"
     const val DISABLED_DIR = "/storage/emulated/0/NTE mod"
-    private val library = ModLibrary(GameFiles, File(DISABLED_DIR), PrivateGroups)
+    private val library = ModLibrary(GameFiles, File(DISABLED_DIR), FileGroups)
 
     fun listEnabled() = runCatching { library.listEnabled() }.getOrDefault(emptyList())
     fun listDisabled() = runCatching { library.listDisabled() }.getOrDefault(emptyList())
