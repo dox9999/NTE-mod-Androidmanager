@@ -16,9 +16,11 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -31,6 +33,8 @@ import androidx.compose.material3.LargeFlexibleTopAppBar
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
+import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberTopAppBarState
@@ -44,10 +48,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -69,7 +77,9 @@ import java.util.Locale
 import top.yukonga.miuix.kmp.basic.Card as MiuixCard
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.Scaffold as MiuixScaffold
+import top.yukonga.miuix.kmp.basic.Text as MiuixText
 import top.yukonga.miuix.kmp.basic.TopAppBar as MiuixTopAppBar
+import top.yukonga.miuix.kmp.basic.TopAppBarDefaults as MiuixTopAppBarDefaults
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
@@ -88,10 +98,12 @@ fun CloudPager(
         if (isCurrentPage) viewModel.refresh()
     }
 
-    val body: @Composable () -> Unit = {
+    val body: @Composable (Modifier, PaddingValues) -> Unit = { listModifier, innerPadding ->
         CloudBody(
             state = state,
             bottomInnerPadding = bottomInnerPadding,
+            listModifier = listModifier,
+            innerPadding = innerPadding,
             onRefresh = { viewModel.refresh(pull = true) },
             onRetry = { viewModel.refresh() },
             onRequestDownload = { mod, enable -> pending = mod to enable },
@@ -116,35 +128,64 @@ fun CloudPager(
 }
 
 @Composable
-private fun CloudScaffoldMiuix(content: @Composable () -> Unit) {
+private fun CloudScaffoldMiuix(content: @Composable (Modifier, PaddingValues) -> Unit) {
     val scrollBehavior = MiuixScrollBehavior()
     val backdrop = rememberBlurBackdrop(LocalEnableBlur.current)
     val barColor = if (backdrop != null) Color.Transparent else MiuixTheme.colorScheme.surface
+    val titleText = stringResource(R.string.cloud_download)
 
     MiuixScaffold(
         topBar = {
             BlurredBar(backdrop) {
-                MiuixTopAppBar(
-                    title = stringResource(R.string.cloud_download),
-                    color = barColor,
-                    scrollBehavior = scrollBehavior,
-                )
+                Box {
+                    MiuixTopAppBar(
+                        title = "",
+                        largeTitle = titleText,
+                        color = barColor,
+                        scrollBehavior = scrollBehavior,
+                    )
+                    // 默认小标题居中，这里对齐图三放在左上角，与大标题保持同一左缘
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.TopStart)
+                            .graphicsLayer {
+                                val frac = scrollBehavior.state.collapsedFraction
+                                val a = ((frac - 0.25f) / 0.55f).coerceIn(0f, 1f)
+                                alpha = a
+                                translationY = (1f - a) * 12.dp.toPx()
+                            }
+                            .windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Top))
+                            .height(MiuixTopAppBarDefaults.CollapsedHeight)
+                            .padding(start = MiuixTopAppBarDefaults.TitlePadding),
+                        contentAlignment = Alignment.CenterStart,
+                    ) {
+                        MiuixText(
+                            text = titleText,
+                            color = MiuixTheme.colorScheme.onSurface,
+                            fontSize = MiuixTheme.textStyles.title3.fontSize,
+                            fontWeight = FontWeight.Medium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
             }
         },
         popupHost = { },
         contentWindowInsets = WindowInsets.systemBars.add(WindowInsets.displayCutout).only(WindowInsetsSides.Horizontal),
     ) { innerPadding ->
+        // 顶栏悬浮在列表上方；列表挂上 nestedScroll 并留出动态顶部间距，内容可从顶栏底下滚过。
         Box(
-            modifier = Modifier
-                .padding(innerPadding)
-                .then(if (backdrop != null) Modifier.layerBackdrop(backdrop) else Modifier)
-        ) { content() }
+            modifier = if (backdrop != null) Modifier.layerBackdrop(backdrop) else Modifier,
+        ) {
+            content(Modifier.nestedScroll(scrollBehavior.nestedScrollConnection), innerPadding)
+        }
     }
 }
 
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
-private fun CloudScaffoldMaterial(content: @Composable () -> Unit) {
+private fun CloudScaffoldMaterial(content: @Composable (Modifier, PaddingValues) -> Unit) {
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior(rememberTopAppBarState())
     Scaffold(
         topBar = {
@@ -159,7 +200,7 @@ private fun CloudScaffoldMaterial(content: @Composable () -> Unit) {
             )
         },
     ) { paddingValues ->
-        Box(modifier = Modifier.padding(paddingValues)) { content() }
+        content(Modifier.nestedScroll(scrollBehavior.nestedScrollConnection), paddingValues)
     }
 }
 
@@ -168,6 +209,8 @@ private fun CloudScaffoldMaterial(content: @Composable () -> Unit) {
 private fun CloudBody(
     state: CloudUiState,
     bottomInnerPadding: Dp,
+    listModifier: Modifier,
+    innerPadding: PaddingValues,
     onRefresh: () -> Unit,
     onRetry: () -> Unit,
     onRequestDownload: (CloudMod, Boolean) -> Unit,
@@ -175,88 +218,114 @@ private fun CloudBody(
     val dark = isInDarkTheme()
     val secondaryColor = if (dark) Color(0xFF9A9AA2) else Color(0xFF6B6B70)
     val accent = if (dark) Color(0xFF9FB4FF) else Color(0xFF5B5BD6)
+    val pullState = rememberPullToRefreshState()
+    val contentPadding = remember(innerPadding, bottomInnerPadding) {
+        object : PaddingValues {
+            override fun calculateLeftPadding(layoutDirection: LayoutDirection): Dp =
+                innerPadding.calculateLeftPadding(layoutDirection)
 
-    Column(modifier = Modifier.fillMaxSize()) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = "多线路自动切换 · 完整性校验 · 共 ${state.mods.size} 个模组",
-                color = secondaryColor,
-                fontSize = 12.sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            if (state.activeModId != null) {
-                Spacer(Modifier.size(8.dp))
-                Text(
-                    text = state.statusText,
-                    color = accent,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Medium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
+            override fun calculateTopPadding(): Dp = innerPadding.calculateTopPadding()
+
+            override fun calculateRightPadding(layoutDirection: LayoutDirection): Dp =
+                innerPadding.calculateRightPadding(layoutDirection)
+
+            override fun calculateBottomPadding(): Dp = bottomInnerPadding
         }
+    }
 
-        PullToRefreshBox(
-            isRefreshing = state.pullRefreshing,
-            onRefresh = onRefresh,
-            modifier = Modifier.fillMaxSize(),
+    PullToRefreshBox(
+        isRefreshing = state.pullRefreshing,
+        onRefresh = onRefresh,
+        state = pullState,
+        indicator = {
+            PullToRefreshDefaults.Indicator(
+                state = pullState,
+                isRefreshing = state.pullRefreshing,
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .offset {
+                        IntOffset(0, innerPadding.calculateTopPadding().roundToPx())
+                    }
+            )
+        },
+        modifier = Modifier.fillMaxSize(),
+    ) {
+        LazyColumn(
+            modifier = Modifier.fillMaxSize().then(listModifier),
+            contentPadding = contentPadding,
         ) {
-            LazyColumn(
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(bottom = bottomInnerPadding),
-            ) {
-                when {
-                    state.mods.isNotEmpty() -> {
-                        items(state.mods, key = { it.id }) { mod ->
-                            val isActive = state.activeModId == mod.id
-                            val downloadedKey = state.downloadedKeys[mod.id]
-                            val currentKey = CloudMods.versionKey(mod)
-                            CloudModCard(
-                                mod = mod,
-                                isActive = isActive,
-                                busy = state.activeModId != null,
-                                progress = state.progress,
-                                statusText = state.statusText,
-                                downloaded = downloadedKey != null,
-                                hasUpdate = downloadedKey != null && downloadedKey != currentKey,
-                                dark = dark,
-                                onRequestDownload = { enable -> onRequestDownload(mod, enable) },
-                            )
-                        }
+            // 说明行跟随列表一起滚走，收起后只留小标题
+            item(key = "header") {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = "多线路自动切换 · 完整性校验 · 共 ${state.mods.size} 个模组",
+                        color = secondaryColor,
+                        fontSize = 12.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    if (state.activeModId != null) {
+                        Spacer(Modifier.size(8.dp))
+                        Text(
+                            text = state.statusText,
+                            color = accent,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Medium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
                     }
-                    state.loading -> {
-                        item(key = "loading") {
-                            CloudEmptyState(
-                                text = "正在加载云端模组列表…",
-                                buttonText = null,
-                                onClick = null,
-                            )
-                        }
+                }
+            }
+            when {
+                state.mods.isNotEmpty() -> {
+                    items(state.mods, key = { it.id }) { mod ->
+                        val isActive = state.activeModId == mod.id
+                        val downloadedKey = state.downloadedKeys[mod.id]
+                        val currentKey = CloudMods.versionKey(mod)
+                        CloudModCard(
+                            mod = mod,
+                            isActive = isActive,
+                            busy = state.activeModId != null,
+                            progress = state.progress,
+                            statusText = state.statusText,
+                            downloaded = downloadedKey != null,
+                            hasUpdate = downloadedKey != null && downloadedKey != currentKey,
+                            dark = dark,
+                            onRequestDownload = { enable -> onRequestDownload(mod, enable) },
+                        )
                     }
-                    state.error != null -> {
-                        item(key = "error") {
-                            CloudEmptyState(
-                                text = state.error,
-                                buttonText = "重试",
-                                onClick = onRetry,
-                            )
-                        }
+                }
+                state.loading -> {
+                    item(key = "loading") {
+                        CloudEmptyState(
+                            text = "正在加载云端模组列表…",
+                            buttonText = null,
+                            onClick = null,
+                        )
                     }
-                    else -> {
-                        item(key = "empty") {
-                            CloudEmptyState(
-                                text = if (state.loadedOnce) "云端暂时没有模组" else "正在准备加载…",
-                                buttonText = if (state.loadedOnce) "刷新" else null,
-                                onClick = if (state.loadedOnce) onRetry else null,
-                            )
-                        }
+                }
+                state.error != null -> {
+                    item(key = "error") {
+                        CloudEmptyState(
+                            text = state.error,
+                            buttonText = "重试",
+                            onClick = onRetry,
+                        )
+                    }
+                }
+                else -> {
+                    item(key = "empty") {
+                        CloudEmptyState(
+                            text = if (state.loadedOnce) "云端暂时没有模组" else "正在准备加载…",
+                            buttonText = if (state.loadedOnce) "刷新" else null,
+                            onClick = if (state.loadedOnce) onRetry else null,
+                        )
                     }
                 }
             }

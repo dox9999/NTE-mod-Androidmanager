@@ -18,11 +18,14 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -37,6 +40,8 @@ import androidx.compose.material3.LargeFlexibleTopAppBar
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
+import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -54,12 +59,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -85,6 +93,7 @@ import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.Scaffold as MiuixScaffold
 import top.yukonga.miuix.kmp.basic.Text as MiuixText
 import top.yukonga.miuix.kmp.basic.TopAppBar as MiuixTopAppBar
+import top.yukonga.miuix.kmp.basic.TopAppBarDefaults as MiuixTopAppBarDefaults
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
@@ -167,7 +176,7 @@ fun ModulesPager(
         }
     }
 
-    val body = @Composable {
+    val body: @Composable (Modifier, PaddingValues) -> Unit = { listModifier, innerPadding ->
         ModulesBody(state, category, list,
             onSelectCategory = { if (!state.busy) category = it },
             onRefresh = onRefresh, onImport = onImport,
@@ -184,7 +193,9 @@ fun ModulesPager(
                 if (targets.isNotEmpty()) pendingConfirm = ModConfirmState(
                     targets.first().name, targets.first().title, category == 0, delete, targets.map { it.name })
             },
-            bottomInnerPadding = bottomInnerPadding)
+            bottomInnerPadding = bottomInnerPadding,
+            listModifier = listModifier,
+            innerPadding = innerPadding)
     }
     when (LocalUiMode.current) {
         UiMode.Miuix -> ModulesScaffoldMiuix(body)
@@ -259,36 +270,63 @@ private fun rememberLauncherForActivityResultCompat(
 }
 
 @Composable
-private fun ModulesScaffoldMiuix(content: @Composable () -> Unit) {
+private fun ModulesScaffoldMiuix(content: @Composable (Modifier, PaddingValues) -> Unit) {
     val scrollBehavior = MiuixScrollBehavior()
     val backdrop = rememberBlurBackdrop(LocalEnableBlur.current)
     val barColor = if (backdrop != null) Color.Transparent else MiuixTheme.colorScheme.surface
+    val titleText = stringResource(R.string.modules)
 
     MiuixScaffold(
         topBar = {
             BlurredBar(backdrop) {
-                MiuixTopAppBar(
-                    title = stringResource(R.string.modules),
-                    color = barColor,
-                    scrollBehavior = scrollBehavior,
-                )
+                Box {
+                    MiuixTopAppBar(
+                        title = "",
+                        largeTitle = titleText,
+                        color = barColor,
+                        scrollBehavior = scrollBehavior,
+                    )
+                    // 默认小标题居中，这里对齐图三放在左上角，与大标题保持同一左缘
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.TopStart)
+                            .graphicsLayer {
+                                val frac = scrollBehavior.state.collapsedFraction
+                                val a = ((frac - 0.25f) / 0.55f).coerceIn(0f, 1f)
+                                alpha = a
+                                translationY = (1f - a) * 12.dp.toPx()
+                            }
+                            .windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Top))
+                            .height(MiuixTopAppBarDefaults.CollapsedHeight)
+                            .padding(start = MiuixTopAppBarDefaults.TitlePadding),
+                        contentAlignment = Alignment.CenterStart,
+                    ) {
+                        MiuixText(
+                            text = titleText,
+                            color = MiuixTheme.colorScheme.onSurface,
+                            fontSize = MiuixTheme.textStyles.title3.fontSize,
+                            fontWeight = FontWeight.Medium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
             }
         },
         popupHost = { },
         contentWindowInsets = WindowInsets.systemBars.add(WindowInsets.displayCutout).only(WindowInsetsSides.Horizontal),
     ) { innerPadding ->
-        // 顶栏在 backdrop 可用时是透明的，内容必须挂上 backdrop 才会真的模糊，
-        // 否则列表会直接从标题底下穿过去。
+        // 顶栏悬浮在列表上方；列表挂上 nestedScroll 并留出动态顶部间距，内容可从顶栏底下滚过。
         Box(
-            modifier = Modifier
-                .padding(innerPadding)
-                .then(if (backdrop != null) Modifier.layerBackdrop(backdrop) else Modifier)
-        ) { content() }
+            modifier = if (backdrop != null) Modifier.layerBackdrop(backdrop) else Modifier,
+        ) {
+            content(Modifier.nestedScroll(scrollBehavior.nestedScrollConnection), innerPadding)
+        }
     }
 }
 
 @Composable
-private fun ModulesScaffoldMaterial(content: @Composable () -> Unit) {
+private fun ModulesScaffoldMaterial(content: @Composable (Modifier, PaddingValues) -> Unit) {
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior(rememberTopAppBarState())
     Scaffold(
         topBar = {
@@ -303,7 +341,7 @@ private fun ModulesScaffoldMaterial(content: @Composable () -> Unit) {
             )
         },
     ) { paddingValues ->
-        Box(modifier = Modifier.padding(paddingValues)) { content() }
+        content(Modifier.nestedScroll(scrollBehavior.nestedScrollConnection), paddingValues)
     }
 }
 
@@ -323,104 +361,142 @@ private fun ModulesBody(
     onCancel: () -> Unit,
     onBatch: (Boolean) -> Unit,
     bottomInnerPadding: Dp,
+    listModifier: Modifier,
+    innerPadding: PaddingValues,
 ) {
     val dark = isInDarkTheme()
-    Column(modifier = Modifier.fillMaxSize()) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            CategoryChip(
-                text = "${stringResource(R.string.mods_enabled)} ${state.enabledMods.size}",
-                selected = category == 0,
-                dark = dark,
-                onClick = { onSelectCategory(0) },
-            )
-            Spacer(Modifier.size(8.dp))
-            CategoryChip(
-                text = "${stringResource(R.string.mods_disabled)} ${state.disabledMods.size}",
-                selected = category == 1,
-                dark = dark,
-                onClick = { onSelectCategory(1) },
-            )
-        }
+    val accent = if (dark) Color(0xFF9FB4FF) else Color(0xFF315CCE)
+    val listState = rememberLazyListState()
+    val pullState = rememberPullToRefreshState()
+    LaunchedEffect(category) {
+        if (listState.firstVisibleItemIndex > 0) listState.scrollToItem(0)
+    }
+    LaunchedEffect(selection != null) {
+        if (selection != null) listState.scrollToItem(0)
+    }
+    val contentPadding = remember(innerPadding, bottomInnerPadding) {
+        object : PaddingValues {
+            override fun calculateLeftPadding(layoutDirection: LayoutDirection): Dp =
+                innerPadding.calculateLeftPadding(layoutDirection)
 
-        val accent = if (dark) Color(0xFF9FB4FF) else Color(0xFF315CCE)
-        if (state.busy) {
-            Text(state.batchProgress ?: "正在处理…", Modifier.padding(20.dp), color = accent)
-        } else if (selection != null) {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-                verticalAlignment = Alignment.CenterVertically) {
-                Text("已选 ${selection.size} 个", Modifier.weight(1f), color = accent, fontSize = 14.sp)
-                Text(if (selection.size == list.size) "取消全选" else "全选",
-                    Modifier.clickable(onClick = onSelectAll).padding(12.dp), color = accent)
-                Text("取消", Modifier.clickable(onClick = onCancel).padding(12.dp), color = accent)
-            }
-            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                val ready = selection.isNotEmpty()
-                for (delete in listOf(false, true)) {
-                    val color = if (!ready) Color.Gray else if (!delete) accent
-                        else if (dark) Color(0xFFFF9C93) else Color(0xFFD93025)
-                    Box(Modifier.weight(1f).clip(RoundedCornerShape(14.dp))
-                        .background(color.copy(alpha = 0.12f))
-                        .clickable(enabled = ready) { onBatch(delete) }.padding(vertical = 12.dp),
-                        contentAlignment = Alignment.Center) {
-                        Text(if (delete) "删除" else if (category == 0) "停用" else "启用", color = color)
+            override fun calculateTopPadding(): Dp = innerPadding.calculateTopPadding()
+
+            override fun calculateRightPadding(layoutDirection: LayoutDirection): Dp =
+                innerPadding.calculateRightPadding(layoutDirection)
+
+            override fun calculateBottomPadding(): Dp = bottomInnerPadding
+        }
+    }
+    PullToRefreshBox(
+        isRefreshing = state.loading,
+        onRefresh = { onRefresh() },
+        state = pullState,
+        indicator = {
+            PullToRefreshDefaults.Indicator(
+                state = pullState,
+                isRefreshing = state.loading,
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .offset {
+                        IntOffset(0, innerPadding.calculateTopPadding().roundToPx())
+                    }
+            )
+        },
+        modifier = Modifier.fillMaxSize(),
+    ) {
+        LazyColumn(
+            state = listState,
+            modifier = Modifier.fillMaxSize().then(listModifier),
+            contentPadding = contentPadding,
+        ) {
+            // 标签与导入/批量工具条跟随列表一起滚走，收起后只留小标题
+            item(key = "header") {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        CategoryChip(
+                            text = "${stringResource(R.string.mods_enabled)} ${state.enabledMods.size}",
+                            selected = category == 0,
+                            dark = dark,
+                            onClick = { onSelectCategory(0) },
+                        )
+                        Spacer(Modifier.size(8.dp))
+                        CategoryChip(
+                            text = "${stringResource(R.string.mods_disabled)} ${state.disabledMods.size}",
+                            selected = category == 1,
+                            dark = dark,
+                            onClick = { onSelectCategory(1) },
+                        )
+                    }
+
+                    if (state.busy) {
+                        Text(state.batchProgress ?: "正在处理…", Modifier.padding(20.dp), color = accent)
+                    } else if (selection != null) {
+                        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                            verticalAlignment = Alignment.CenterVertically) {
+                            Text("已选 ${selection.size} 个", Modifier.weight(1f), color = accent, fontSize = 14.sp)
+                            Text(if (selection.size == list.size) "取消全选" else "全选",
+                                Modifier.clickable(onClick = onSelectAll).padding(12.dp), color = accent)
+                            Text("取消", Modifier.clickable(onClick = onCancel).padding(12.dp), color = accent)
+                        }
+                        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            val ready = selection.isNotEmpty()
+                            for (delete in listOf(false, true)) {
+                                val color = if (!ready) Color.Gray else if (!delete) accent
+                                    else if (dark) Color(0xFFFF9C93) else Color(0xFFD93025)
+                                Box(Modifier.weight(1f).clip(RoundedCornerShape(14.dp))
+                                    .background(color.copy(alpha = 0.12f))
+                                    .clickable(enabled = ready) { onBatch(delete) }.padding(vertical = 12.dp),
+                                    contentAlignment = Alignment.Center) {
+                                    Text(if (delete) "删除" else if (category == 0) "停用" else "启用", color = color)
+                                }
+                            }
+                        }
+                    } else Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable(onClick = onImport)
+                            .padding(horizontal = 20.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.FileDownload,
+                            contentDescription = null,
+                            tint = if (dark) Color(0xFF9FB4FF) else Color(0xFF3B6FF5),
+                            modifier = Modifier.size(20.dp),
+                        )
+                        Spacer(Modifier.size(8.dp))
+                        Text(
+                            text = stringResource(R.string.mod_import),
+                            color = if (dark) Color(0xFF9FB4FF) else Color(0xFF3B6FF5),
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Medium,
+                        )
                     }
                 }
             }
-        } else Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clickable(onClick = onImport)
-                .padding(horizontal = 20.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(
-                imageVector = Icons.Rounded.FileDownload,
-                contentDescription = null,
-                tint = if (dark) Color(0xFF9FB4FF) else Color(0xFF3B6FF5),
-                modifier = Modifier.size(20.dp),
-            )
-            Spacer(Modifier.size(8.dp))
-            Text(
-                text = stringResource(R.string.mod_import),
-                color = if (dark) Color(0xFF9FB4FF) else Color(0xFF3B6FF5),
-                fontSize = 15.sp,
-                fontWeight = FontWeight.Medium,
-            )
-        }
-
-        PullToRefreshBox(
-            isRefreshing = state.loading,
-            onRefresh = { onRefresh() },
-            modifier = Modifier.fillMaxSize(),
-        ) {
-            LazyColumn(
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(bottom = bottomInnerPadding),
-            ) {
-                if (list.isEmpty()) {
-                    item(key = "empty") {
-                        EmptyHint(
-                            text = stringResource(
-                                when {
-                                    !state.serviceRunning -> R.string.modules_empty_unauthorized
-                                    category == 0 -> R.string.modules_empty
-                                    else -> R.string.mods_disabled_empty
-                                }
-                            ),
-                            dark = dark,
-                        )
-                    }
-                } else {
-                    items(list, key = { it.name }) { mod ->
-                        ModRow(mod, category == 0, dark, selection?.contains(mod.name), !state.busy,
-                            onClick = { onItemClick(mod) }, onLongClick = { onLongClick(mod) })
-                    }
+            if (list.isEmpty()) {
+                item(key = "empty") {
+                    EmptyHint(
+                        text = stringResource(
+                            when {
+                                !state.serviceRunning -> R.string.modules_empty_unauthorized
+                                category == 0 -> R.string.modules_empty
+                                else -> R.string.mods_disabled_empty
+                            }
+                        ),
+                        dark = dark,
+                    )
+                }
+            } else {
+                items(list, key = { it.name }) { mod ->
+                    ModRow(mod, category == 0, dark, selection?.contains(mod.name), !state.busy,
+                        onClick = { onItemClick(mod) }, onLongClick = { onLongClick(mod) })
                 }
             }
         }

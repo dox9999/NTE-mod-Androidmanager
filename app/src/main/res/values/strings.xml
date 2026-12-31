@@ -3,7 +3,10 @@
     <string name="app_name" translatable="false">异环模组管理器</string>
     <string name="home_learn_more_url" translatable="false">https://github.com/chenaizhang/KernelSU-Style-UI-Kit</string>
     <string name="home_device_model">设备型号</string>
-    <string name="home_android_version">Android 版本</string>
+    <string name="home_manager_version">管理器版本</string>
+    <string name="home_android_version">安卓版本</string>
+    <string name="home_working">工作中</string>
+    <string name="home_not_working">未工作</string>
     <string name="home_learn_more_title">了解 %1$s</string>
     <string name="home_learn_more_summary">点击查看项目与使用文档</string>
         <string name="permission_section">授权状态</string>

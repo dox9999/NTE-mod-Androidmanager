@@ -48,7 +48,7 @@ class HomeViewModel : ViewModel() {
             currentAppVersionCode = appVersion.versionCode,
             currentAppVersionName = appVersion.versionName,
             systemInfo = SystemInfo(
-                appVersion = "${appVersion.versionName} (${appVersion.versionCode})",
+                appVersion = "v${appVersion.versionName} (${appVersion.versionCode})",
                 deviceModel = resolveDeviceName(),
                 androidVersion = "${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})",
             ),

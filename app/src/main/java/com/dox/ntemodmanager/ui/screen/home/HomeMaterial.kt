@@ -7,7 +7,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -16,20 +16,22 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.background
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.MenuBook
-import androidx.compose.material.icons.filled.Android
-import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.CheckCircleOutline
 import androidx.compose.material.icons.filled.ErrorOutline
-import androidx.compose.material.icons.filled.Smartphone
 import androidx.compose.material3.Icon
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LargeFlexibleTopAppBar
 import androidx.compose.material3.surfaceColorAtElevation
 import androidx.compose.material3.MaterialTheme
@@ -41,10 +43,12 @@ import androidx.compose.material3.contentColorFor
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -88,7 +92,6 @@ fun HomePagerMaterial(
             if (state.checkUpdateEnabled) {
                 UpdateCard(state, actions)
             }
-            ServiceStatusCard(serviceState, onClick = actions.onPermissionsClick)
             PermissionCard(serviceState, actions.onPermissionsClick)
             InfoCard(systemInfo = state.systemInfo)
             Spacer(Modifier.height(bottomInnerPadding))
@@ -145,13 +148,17 @@ private fun PermissionCard(
     service: ServiceUiState,
     onClick: () -> Unit,
 ) {
+    val running = service.serviceRunning
     val containerColor =
-        if (service.serviceRunning) MaterialTheme.colorScheme.secondaryContainer
+        if (running) MaterialTheme.colorScheme.secondaryContainer
         else MaterialTheme.colorScheme.errorContainer
     val contentColor = MaterialTheme.colorScheme.contentColorFor(containerColor)
-    val title = currentModeText(service)
+    val bigText = when {
+        running -> stringResource(R.string.home_working)
+        !service.checked -> stringResource(R.string.service_checking)
+        else -> stringResource(R.string.home_not_working)
+    }
 
-    // 与 Miuix 的授权大卡片同尺寸：22sp 主标题 + 右侧大图标
     Surface(
         modifier = Modifier.fillMaxWidth(),
         onClick = onClick,
@@ -159,34 +166,52 @@ private fun PermissionCard(
         contentColor = contentColor,
         shape = MaterialTheme.shapes.large,
     ) {
-        // 与 Miuix 卡片逐项对齐：22sp 半粗标题 + 右下角 110dp 大图标同偏移
-        Box {
-            Box(
+        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+            Icon(
                 modifier = Modifier
-                    .fillMaxSize()
-                    .offset(27.dp, 31.dp),
-                contentAlignment = Alignment.BottomEnd,
-            ) {
-                Icon(
-                    modifier = Modifier.size(110.dp),
-                    imageVector =
-                        if (service.serviceRunning) Icons.Default.CheckCircle else Icons.Default.ErrorOutline,
-                    contentDescription = title,
-                    tint = contentColor,
-                )
-            }
-            Box(
+                    .align(Alignment.BottomEnd)
+                    .offset(27.dp, 31.dp)
+                    .size(150.dp),
+                imageVector =
+                    if (running) Icons.Default.CheckCircleOutline else Icons.Default.ErrorOutline,
+                contentDescription = null,
+                tint = contentColor,
+            )
+            Column(
                 modifier = Modifier
-                    .fillMaxSize()
-                    .padding(16.dp, 14.dp),
-                contentAlignment = Alignment.TopStart,
+                    .fillMaxWidth()
+                    .heightIn(min = 188.dp)
+                    .padding(22.dp),
+                verticalArrangement = Arrangement.SpaceBetween,
             ) {
-                Text(
-                    text = title,
-                    fontSize = 22.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = contentColor,
-                )
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(50))
+                        .background(contentColor)
+                        .padding(horizontal = 10.dp, vertical = 4.dp)
+                ) {
+                    Text(
+                        text = currentModeText(service),
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = containerColor,
+                    )
+                }
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        text = bigText,
+                        style = MaterialTheme.typography.displaySmall,
+                        fontWeight = FontWeight.Black,
+                        color = contentColor,
+                    )
+                    if (!running && service.checked) {
+                        Text(
+                            text = stringResource(R.string.service_not_started_summary),
+                            fontSize = 13.sp,
+                            color = contentColor.copy(alpha = 0.8f),
+                        )
+                    }
+                }
             }
         }
     }
@@ -247,83 +272,46 @@ private fun LearnMoreCard(onOpenUrl: (String) -> Unit) {
 
 @Composable
 private fun InfoCard(systemInfo: SystemInfo) {
-    // 纯展示，不做成可点击控件：点上去没有任何反馈；两行合并在同一张卡里，中间不留缝
-    @Composable
-    fun InfoCardItem(icon: ImageVector, label: String, content: String) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .padding(start = 16.dp),
-            ) {
-                Text(label, style = MaterialTheme.typography.bodyLarge)
-                Text(
-                    text = content,
-                    modifier = Modifier.padding(top = 2.dp),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
-    }
+    val rows = listOf(
+        stringResource(R.string.home_manager_version) to systemInfo.appVersion,
+        stringResource(R.string.home_android_version) to systemInfo.androidVersion,
+        stringResource(R.string.home_device_model) to systemInfo.deviceModel,
+    )
     Surface(
         modifier = Modifier.fillMaxWidth(),
         color = MaterialTheme.colorScheme.surfaceColorAtElevation(1.dp),
         contentColor = MaterialTheme.colorScheme.onSurface,
         shape = MaterialTheme.shapes.large,
     ) {
-        Column(modifier = Modifier.padding(vertical = 4.dp)) {
-            InfoCardItem(
-                Icons.Filled.Smartphone,
-                stringResource(R.string.home_device_model),
-                systemInfo.deviceModel,
-            )
-            InfoCardItem(
-                Icons.Filled.Android,
-                stringResource(R.string.home_android_version),
-                systemInfo.androidVersion,
-            )
-        }
-    }
-}
-
-@Composable
-private fun ServiceStatusCard(service: ServiceUiState, onClick: () -> Unit) {
-    val running = service.serviceRunning
-    val background = if (running) Color(0xFFDFFAE4) else Color(0xFFF8E2E2)
-    val foreground = if (running) Color(0xFF1B7F3B) else Color(0xFFF72727)
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        color = background,
-        contentColor = foreground,
-        shape = MaterialTheme.shapes.large,
-    ) {
-        Column(modifier = Modifier.padding(16.dp)) {
-            Text(
-                text = when {
-                    running -> stringResource(R.string.service_started)
-                    !service.checked -> stringResource(R.string.service_checking)
-                    else -> stringResource(R.string.service_not_started)
-                },
-                color = foreground,
-            )
-            if (!running) {
-                Text(
-                    text = stringResource(R.string.service_not_started_summary),
-                    color = foreground.copy(alpha = 0.8f),
-                    style = MaterialTheme.typography.bodySmall,
-                    modifier = Modifier.padding(top = 4.dp),
-                )
+        Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
+            rows.forEachIndexed { index, (label, value) ->
+                if (index > 0) {
+                    HorizontalDivider(
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+                    )
+                }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 46.dp)
+                        .padding(vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                ) {
+                    Text(
+                        text = label,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Text(
+                        text = value,
+                        modifier = Modifier.weight(1f),
+                        style = MaterialTheme.typography.bodySmall,
+                        fontFamily = FontFamily.Monospace,
+                        textAlign = TextAlign.End,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                }
             }
         }
     }

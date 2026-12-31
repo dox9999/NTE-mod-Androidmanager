@@ -8,7 +8,6 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -16,28 +15,28 @@ import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.add
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.background
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.MenuBook
-import androidx.compose.material.icons.filled.Android
-import androidx.compose.material.icons.filled.Smartphone
 import androidx.compose.material.icons.rounded.CheckCircleOutline
 import androidx.compose.material.icons.rounded.Cancel
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -47,6 +46,7 @@ import com.dox.ntemodmanager.permission.PermissionState
 import com.dox.ntemodmanager.ui.component.WarningLevel
 import com.dox.ntemodmanager.ui.component.dialog.rememberConfirmDialog
 import com.dox.ntemodmanager.ui.component.miuix.WarningCard
+import top.yukonga.miuix.kmp.basic.HorizontalDivider
 import com.dox.ntemodmanager.ui.theme.LocalEnableBlur
 import com.dox.ntemodmanager.ui.util.BlurredBar
 import com.dox.ntemodmanager.ui.util.rememberBlurBackdrop
@@ -120,7 +120,6 @@ fun HomePagerMiuix(
                         if (state.checkUpdateEnabled) {
                             UpdateCard(state, actions)
                         }
-                        ServiceStatusCard(serviceState, onClick = actions.onPermissionsClick)
                         PermissionCardMiuix(serviceState, actions.onPermissionsClick)
                         InfoCard(systemInfo = state.systemInfo)
                     }
@@ -167,49 +166,62 @@ private fun PermissionCardMiuix(
     service: ServiceUiState,
     onClick: () -> Unit,
 ) {
-    val requiredGranted = service.serviceRunning
-    val (containerColor, textColor) = authCardColors(requiredGranted)
-    val iconColor = textColor
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(IntrinsicSize.Min),
-        verticalAlignment = Alignment.CenterVertically,
+    val running = service.serviceRunning
+    val (containerColor, textColor) = authCardColors(running)
+    val bigText = when {
+        running -> stringResource(R.string.home_working)
+        !service.checked -> stringResource(R.string.service_checking)
+        else -> stringResource(R.string.home_not_working)
+    }
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.defaultColors(color = containerColor),
+        onClick = onClick,
+        showIndication = true,
+        pressFeedbackType = PressFeedbackType.Tilt,
     ) {
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            colors = CardDefaults.defaultColors(color = containerColor),
-            onClick = onClick,
-            showIndication = true,
-            pressFeedbackType = PressFeedbackType.Tilt,
-        ) {
-            Box {
+        Box(modifier = Modifier.fillMaxWidth()) {
+            Icon(
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .offset(27.dp, 31.dp)
+                    .size(150.dp),
+                imageVector =
+                    if (running) Icons.Rounded.CheckCircleOutline else Icons.Rounded.Cancel,
+                tint = textColor,
+                contentDescription = null,
+            )
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 188.dp)
+                    .padding(22.dp),
+                verticalArrangement = Arrangement.SpaceBetween,
+            ) {
                 Box(
                     modifier = Modifier
-                        .fillMaxSize()
-                        .offset(27.dp, 31.dp),
-                    contentAlignment = Alignment.BottomEnd,
+                        .background(textColor, RoundedCornerShape(50))
+                        .padding(horizontal = 10.dp, vertical = 4.dp)
                 ) {
-                    Icon(
-                        modifier = Modifier.size(110.dp),
-                        imageVector =
-                            if (requiredGranted) Icons.Rounded.CheckCircleOutline else Icons.Rounded.Cancel,
-                        tint = iconColor,
-                        contentDescription = null,
+                    Text(
+                        text = currentModeText(service),
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = containerColor,
                     )
                 }
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(16.dp, 14.dp),
-                    contentAlignment = Alignment.TopStart,
-                ) {
-                    Column {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        text = bigText,
+                        fontSize = 36.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = textColor,
+                    )
+                    if (!running && service.checked) {
                         Text(
-                            text = currentModeText(service),
-                            fontSize = 22.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = textColor,
+                            text = stringResource(R.string.service_not_started_summary),
+                            fontSize = 13.sp,
+                            color = textColor.copy(alpha = 0.8f),
                         )
                     }
                 }
@@ -258,107 +270,44 @@ private fun LearnMoreCard(
 
 @Composable
 private fun InfoCard(systemInfo: SystemInfo) {
-    @Composable
-    fun InfoText(
-        icon: ImageVector,
-        title: String,
-        content: String,
-        bottomPadding: Dp = 24.dp
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(bottom = bottomPadding),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                modifier = Modifier.padding(end = 12.dp).size(24.dp),
-                tint = colorScheme.onSurface,
-            )
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = title,
-                    fontSize = MiuixTheme.textStyles.headline1.fontSize,
-                    fontWeight = FontWeight.Medium,
-                    color = colorScheme.onSurface,
-                )
-                Text(
-                    text = content,
-                    fontSize = MiuixTheme.textStyles.body2.fontSize,
-                    color = colorScheme.onSurfaceVariantSummary,
-                    modifier = Modifier.padding(top = 2.dp),
-                )
+    val rows = listOf(
+        stringResource(R.string.home_manager_version) to systemInfo.appVersion,
+        stringResource(R.string.home_android_version) to systemInfo.androidVersion,
+        stringResource(R.string.home_device_model) to systemInfo.deviceModel,
+    )
+    Card(modifier = Modifier.fillMaxWidth()) {
+        Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
+            rows.forEachIndexed { index, (label, value) ->
+                if (index > 0) {
+                    HorizontalDivider(
+                        thickness = 0.5.dp,
+                        color = colorScheme.onSurfaceVariantSummary.copy(alpha = 0.2f),
+                    )
+                }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                        .padding(vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                ) {
+                    Text(
+                        text = label,
+                        fontSize = MiuixTheme.textStyles.body2.fontSize,
+                        fontWeight = FontWeight.Medium,
+                        color = colorScheme.onSurface,
+                    )
+                    Text(
+                        text = value,
+                        modifier = Modifier.weight(1f),
+                        fontSize = 13.sp,
+                        fontFamily = FontFamily.Monospace,
+                        textAlign = TextAlign.End,
+                        color = colorScheme.onSurfaceVariantSummary,
+                    )
+                }
             }
         }
-    }
-
-    Card {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp)
-        ) {
-            InfoText(
-                icon = Icons.Filled.Smartphone,
-                title = stringResource(R.string.home_device_model),
-                content = systemInfo.deviceModel,
-            )
-            InfoText(
-                icon = Icons.Filled.Android,
-                title = stringResource(R.string.home_android_version),
-                content = systemInfo.androidVersion,
-                bottomPadding = 0.dp
-            )
-        }
-    }
-}
-
-@Composable
-private fun ServiceStatusCard(service: ServiceUiState, onClick: () -> Unit) {
-    val running = service.serviceRunning
-    val (background, foreground) = serviceStatusColors(running)
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.defaultColors(color = background, contentColor = foreground),
-        showIndication = false,
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp),
-        ) {
-            Text(
-                text = when {
-                    running -> stringResource(R.string.service_started)
-                    !service.checked -> stringResource(R.string.service_checking)
-                    else -> stringResource(R.string.service_not_started)
-                },
-                color = foreground,
-                fontSize = 14.sp,
-            )
-            if (!running) {
-                Text(
-                    text = stringResource(R.string.service_not_started_summary),
-                    color = foreground.copy(alpha = 0.8f),
-                    fontSize = 12.sp,
-                    modifier = Modifier.padding(top = 4.dp),
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun AuthChip(text: String, onClick: () -> Unit) {
-    Card(
-        colors = CardDefaults.defaultColors(color = Color(0xFFFFFFFF), contentColor = Color(0xFF1B7F3B)),
-        showIndication = false,
-    ) {
-        Text(
-            text = text,
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-            color = Color(0xFF1B7F3B),
-            fontSize = 13.sp,
-        )
     }
 }
