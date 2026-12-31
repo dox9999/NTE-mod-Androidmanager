@@ -16,7 +16,7 @@
 | --- | --- |
 | 模组目录 | `/storage/emulated/0/Android/data/com.hottagames.yh.laohu/files/HT/Content/PatchPaks/~mods/` |
 | 停用目录 | `/storage/emulated/0/NTE mod/` |
-| 模组分组与备注 | `/storage/emulated/0/NTE mod/mod_groups.json`、`mod_notes.json` |
+| 模组分组与备注 | `/storage/emulated/0/NTE/` |
 
 ## 构建
 
